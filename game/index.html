@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Friday Curling</title>
+<style>body{margin:0;background:#0b2239;color:#fff;font-family:system-ui;text-align:center}canvas{background:#dff2fb;border-radius:12px;margin:10px;box-shadow:0 8px 30px #0008}button{padding:10px 18px;border:0;border-radius:10px;background:#f97316;color:#fff;font-weight:700;cursor:pointer}</style></head>
+<body><h2>🥌 Friday Curling</h2><div id="hud"></div>
+<canvas id="c" width="420" height="760"></canvas>
+<div><button onclick="releaseStone()">Release (Enter)</button> <button onclick="resetGame()">New game</button></div>
+<p>Mouse: aim · ↑↓ power · ←→ curl · Hold Space / mouse while sliding: sweep (brush trail, less friction)</p>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),hud=document.getElementById('hud');
+const W=420,H=760,house={x:210,y:150,r:110},tee={x:210,y:150};
+let stones=[],end=1,hammer=0,score=[0,0],turn=0,thrown=0,power=62,curl=0,aimX=210,sweeping=false,trail=[],msg='Red to throw';
+const PER=8,ENDS=8;
+function newEnd(){stones=[];thrown=0;turn=hammer^1;trail=[];msg=(turn?'Yellow':'Red')+' to throw · End '+end;}
+function resetGame(){end=1;hammer=0;score=[0,0];newEnd();}
+function cur(){return stones[stones.length-1];}
+function moving(){return stones.some(s=>Math.hypot(s.vx,s.vy)>0.02);}
+function releaseStone(){if(moving()||thrown>=PER*2)return;const a=Math.atan2(aimX-210,-560);const v=power/10;
+ stones.push({x:210,y:690,vx:Math.sin(a)*v,vy:-Math.cos(a)*v,team:turn,curl:curl});thrown++;trail=[];msg='Sliding… sweep!';}
+function endScore(){const ds=stones.map(s=>({t:s.team,d:Math.hypot(s.x-tee.x,s.y-tee.y)})).filter(s=>s.d<house.r+14).sort((a,b)=>a.d-b.d);
+ if(!ds.length)return[0,0];const win=ds[0].t;let n=0;for(const s of ds){if(s.t===win)n++;else break;}const r=[0,0];r[win]=n;return r;}
+function finishEnd(){const r=endScore();score[0]+=r[0];score[1]+=r[1];if(r[0]||r[1])hammer=r[0]?1:0;
+ if(end>=ENDS){msg='Final: Red '+score[0]+' — '+score[1]+' Yellow. '+(score[0]===score[1]?'Draw!':(score[0]>score[1]?'Red wins!':'Yellow wins!'));end=ENDS+1;}
+ else{end++;newEnd();msg='End scored '+r[0]+'-'+r[1]+'. '+msg;}}
+function step(){let was=moving();
+ for(const s of stones){const sp=Math.hypot(s.vx,s.vy);if(sp<=0.02){s.vx=s.vy=0;continue;}
+  const fr=sweeping&&s===cur()?0.014:0.035;s.vx+=s.curl*0.0016*(sweeping?0.4:1);
+  const ns=Math.max(0,sp-fr);s.vx*=ns/sp;s.vy*=ns/sp;s.x+=s.vx;s.y+=s.vy;
+  if(s.x<18||s.x>W-18||s.y<20)s.vx=s.vy=0,s.out=true;}
+ for(let i=0;i<stones.length;i++)for(let j=i+1;j<stones.length;j++){const a=stones[i],b=stones[j];let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
+  if(d>0&&d<28){dx/=d;dy/=d;const p=(a.vx-b.vx)*dx+(a.vy-b.vy)*dy;if(p>0){a.vx-=p*dx;a.vy-=p*dy;b.vx+=p*dx;b.vy+=p*dy;}
+   const push=(28-d)/2;a.x-=dx*push;a.y-=dy*push;b.x+=dx*push;b.y+=dy*push;}}
+ const s=cur();if(s&&Math.hypot(s.vx,s.vy)>0.02)trail.push({x:s.x,y:s.y+16});
+ if(was&&!moving()&&thrown>0){stones=stones.filter(s=>!s.out);
+  if(thrown>=PER*2)finishEnd();else{turn^=1;msg=(turn?'Yellow':'Red')+' to throw';}}}
+function draw(){x.clearRect(0,0,W,H);x.fillStyle='#eaf7fd';x.fillRect(0,0,W,H);
+ x.strokeStyle='#7cc4e8';for(let i=0;i<8;i++){x.beginPath();x.moveTo(0,i*100);x.lineTo(W,i*100);x.stroke();}
+ const rings=[['#2563eb',110],['#fff',82],['#dc2626',54],['#fff',26]];
+ for(const[c,r]of rings){x.fillStyle=c;x.beginPath();x.arc(house.x,house.y,r,0,7);x.fill();}
+ x.strokeStyle='#334155';x.beginPath();x.moveTo(20,tee.y);x.lineTo(W-20,tee.y);x.moveTo(tee.x,20);x.lineTo(tee.x,H-20);x.stroke();
+ x.fillStyle='#0f172a';x.font='bold 15px system-ui';x.fillText('HOG LINE',24,470);x.fillRect(20,478,W-40,3);
+ for(const t of trail){x.fillStyle='#93c5fd88';x.beginPath();x.ellipse(t.x,t.y,16,7,0,0,7);x.fill();}
+ if(!moving()&&thrown<PER*2&&end<=ENDS){x.strokeStyle='#f97316';x.setLineDash([6,6]);x.beginPath();x.moveTo(210,690);x.lineTo(aimX,130);x.stroke();x.setLineDash([]);
+  x.fillStyle=turn?'#eab308':'#dc2626';x.beginPath();x.arc(210,690,14,0,7);x.fill();x.strokeStyle='#fff';x.stroke();}
+ for(const s of stones){x.fillStyle='#cbd5e1';x.beginPath();x.arc(s.x,s.y,14,0,7);x.fill();x.strokeStyle='#64748b';x.stroke();
+  x.fillStyle=s.team?'#eab308':'#dc2626';x.beginPath();x.arc(s.x,s.y,8,0,7);x.fill();}
+ hud.textContent='End '+Math.min(end,ENDS)+'/'+ENDS+' · Hammer: '+(hammer?'Yellow':'Red')+' · Score Red '+score[0]+' — '+score[1]+' Yellow · Stone '+(thrown+1)+'/'+(PER*2)+' · Power '+power+' · Curl '+curl+' · '+msg;}
+cv.onmousemove=e=>{const r=cv.getBoundingClientRect();aimX=(e.clientX-r.left)*W/r.width;};
+cv.onmousedown=()=>sweeping=true;onmouseup=()=>sweeping=false;
+onkeydown=e=>{if(e.key==='ArrowUp')power=Math.min(100,power+2);if(e.key==='ArrowDown')power=Math.max(20,power-2);
+ if(e.key==='ArrowLeft')curl=Math.max(-5,curl-1);if(e.key==='ArrowRight')curl=Math.min(5,curl+1);
+ if(e.key==='Enter')releaseStone();if(e.key===' '){sweeping=true;e.preventDefault();}};
+onkeyup=e=>{if(e.key===' ')sweeping=false;};
+resetGame();(function loop(){step();draw();requestAnimationFrame(loop);})();
+</script></body></html>
