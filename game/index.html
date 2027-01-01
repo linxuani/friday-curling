@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>星期五冰壶 Friday Curling</title>
+<title>Friday Curling — 8 Ends · AI Rival · Swipe Sweeping | 星期五冰壶</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:radial-gradient(1200px 700px at 50% -10%,#1d4e7a,#071a2c 70%);color:#fff;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;text-align:center;min-height:100vh;padding:10px 8px 24px}
@@ -41,12 +41,23 @@ button:disabled{opacity:.45;cursor:default}
 #guide h2{margin:0 0 12px;text-align:center}
 #guide li{font-size:16px;line-height:1.65;margin:8px 0}
 #guideBtn{width:100%;margin-top:14px;background:linear-gradient(180deg,#fb923c,#ea580c)}
+.pickers{max-width:460px;margin:0 auto 8px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.pickers label{font-size:12px;font-weight:700;text-align:left;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:7px}
+.pickers select{width:100%;margin-top:5px;min-height:40px;border-radius:9px;border:0;font-size:13px;font-weight:700;padding:4px}
+#shotCall{max-width:460px;margin:0 auto 8px;background:linear-gradient(135deg,rgba(249,115,22,.28),rgba(56,189,248,.22));border:1px solid rgba(255,255,255,.25);border-radius:14px;padding:9px 12px;font-size:14px;line-height:1.55;text-align:left}
+#shotCall button{min-height:40px;padding:8px 14px;font-size:14px;border-radius:11px;background:linear-gradient(180deg,#fb923c,#ea580c);margin-left:8px;flex:none}
 .help{max-width:460px;margin:12px auto 0;font-size:13px;line-height:1.7;opacity:.82;text-align:left;background:rgba(255,255,255,.06);border-radius:14px;padding:10px 14px}
 </style>
 </head>
 <body>
-<h1>🥌 星期五冰壶</h1>
-<div class="sub">Friday Curling · 你（红队） vs AI（黄队） · 8 局定胜负</div>
+<h1>🥌 Friday Curling</h1>
+<div class="sub"><b>8 Ends · AI Rival · Swipe Sweeping</b><br>星期五冰壶 · 你（红队 Red） vs AI（黄队 Yellow）</div>
+<div class="pickers">
+ <label>模式 Mode<select id="modeSel"><option value="classic">经典 Classic · 8局</option><option value="quick">快速 Quick · 4局</option><option value="challenge">挑战 Challenge · 6局6颗</option></select></label>
+ <label>AI难度 Rival<select id="diffSel"><option value="easy">简单 Easy</option><option value="normal" selected>普通 Normal</option><option value="hard">困难 Hard</option></select></label>
+ <label>场馆 Venue<select id="venueSel"><option value="classic">经典蓝 Classic Blue</option><option value="aurora">极光 Aurora</option><option value="ember">余烬 Ember</option></select></label>
+</div>
+<div id="shotCall"></div>
 <div id="scoreboard"></div>
 <div id="msg"></div>
 <div id="guide"><div class="card"><h2>🥌 怎么玩</h2><ol>
@@ -69,7 +80,7 @@ button:disabled{opacity:.45;cursor:default}
   <button id="resetBtn">重开</button>
 </div>
 <div class="help">
-玩法：你是<b>红队</b>，AI 是黄队，轮流投壶。在冰面上<b>左右拖瞄准、向下拉蓄力</b>（虚线尽头圈是预计停点），调旋度，点「投壶」。石子滑行时<b>手指快速滑动扫冰</b>（刷得越快效果越强，靠近石子刷最好），能滑得更远、弯得更少；也可以按住扫冰按钮。AI 会占位、也会打掉你的石子，小心！把自己的石子停在圆心最近处得分。每局每队 8 颗，共 8 局；<span class="hammer">锤子</span> 表示后手优势。键盘：↑↓ 力量，←→ 旋度，回车投壶，空格扫冰。
+玩法：你是<b>红队</b>，AI 是黄队，轮流投壶。在冰面上<b>左右拖瞄准、向下拉蓄力</b>（虚线尽头圈是预计停点），调旋度，点「投壶」。石子滑行时<b>手指快速滑动扫冰</b>（刷得越快效果越强，靠近石子刷最好），能滑得更远、弯得更少；也可以按住扫冰按钮。AI 会占位、也会打掉你的石子，小心！把自己的石子停在圆心最近处得分。经典模式每局每队 8 颗共 8 局，快速 4 局，挑战 6 局每队 6 颗且 AI 后手；<span class="hammer">锤子</span> 表示后手优势。键盘：↑↓ 力量，←→ 旋度，回车投壶，空格扫冰。
 </div>
 <script>
 "use strict";
@@ -78,7 +89,10 @@ const msgEl=document.getElementById('msg'),sbEl=document.getElementById('scorebo
 const powerEl=document.getElementById('power'),curlEl=document.getElementById('curl');
 const throwBtn=document.getElementById('throwBtn');
 const W=420,H=760,house={x:210,y:150,r:110},tee={x:210,y:150};
-const PER=8,ENDS=8,TEAM=['红队（你）','黄队（AI）'],COLOR=['#dc2626','#eab308'];
+let PER=8,ENDS=8,MODE='classic',DIFF='normal',VENUE='classic';
+const DIFFS={easy:{aim:34,power:6.8,take:.52,guard:.32,label:'简单 Easy'},normal:{aim:19,power:3.8,take:.78,guard:.55,label:'普通 Normal'},hard:{aim:9,power:1.8,take:.93,guard:.72,label:'困难 Hard'}};
+const VENUES={classic:{body:'radial-gradient(1200px 700px at 50% -10%,#1d4e7a,#071a2c 70%)',ice:['#f2fbff','#dff2fb','#c9e7f7'],ring:'#1d4ed8',line:'#7cc4e8'},aurora:{body:'radial-gradient(1200px 700px at 50% -10%,#134e4a,#111827 72%)',ice:['#ecfeff','#ccfbf1','#a5f3fc'],ring:'#0f766e',line:'#2dd4bf'},ember:{body:'radial-gradient(1200px 700px at 50% -10%,#7c2d12,#1c0a00 72%)',ice:['#fff7ed','#ffedd5','#fed7aa'],ring:'#c2410c',line:'#fb923c'}};
+const TEAM0=['红队（你）','黄队（AI）'],COLOR=['#dc2626','#eab308'];
 let stones=[],end=1,hammer=0,score=[0,0],endScores=[[],[]],turn=0,thrown=0,trail=[],particles=[],msg='';
 let aimX=210,frame=0,audioCtx=null,buttonSweep=false,pointerSweep=false,sweepX=210,sweepY=600;
 // animation / AI state
@@ -118,7 +132,8 @@ function newEnd(){
  msg=(turn===0?'轮到你投壶':'🤖 AI 先投')+' · 第 '+end+' 局';
  renderBoard();
 }
-function resetGame(){end=1;hammer=0;score=[0,0];endScores=[[],[]];transition=null;confetti=[];popups=[];newEnd();}
+function applyMode(){if(MODE==='quick'){ENDS=4;PER=8;}else if(MODE==='challenge'){ENDS=6;PER=6;}else{ENDS=8;PER=8;}}
+function resetGame(){applyMode();end=1;hammer=(MODE==='challenge'?1:0);score=[0,0];endScores=[[],[]];transition=null;confetti=[];popups=[];newEnd();}
 function cur(){return stones[stones.length-1];}
 function moving(){return stones.some(s=>Math.hypot(s.vx,s.vy)>0.02);}
 function playerTurn(){return turn===0&&!transition&&!gameOver&&end<=ENDS;}
@@ -149,12 +164,12 @@ function aiChoose(){
  const myLeft=PER-Math.ceil(thrown/2); // rough stones AI has left incl. this one
  let tx=tee.x,ty=tee.y,p,label='占位圆心';
  const closest=inHouse[0];
- if(closest&&closest.s.team===0&&closest.d<85&&Math.random()<0.78){
+ if(closest&&closest.s.team===0&&closest.d<85&&Math.random()<DIFFS[DIFF].take){
    // takeout: hit player's best stone out
    tx=closest.s.x;ty=closest.s.y;
    const D=Math.hypot(tx-210,ty-690);
    p=powerHit(D,2.6+Math.random()*0.9);label='打掉你的石子！';
- }else if(closest&&closest.s.team===1&&myLeft>1&&Math.random()<0.55){
+ }else if(closest&&closest.s.team===1&&myLeft>1&&Math.random()<DIFFS[DIFF].guard){
    // guard in front of house to protect its stone
    tx=210+(closest.s.x-210)*0.55+(Math.random()-0.5)*30;ty=300+Math.random()*50;
    p=powerFor(Math.hypot(tx-210,ty-690));label='放守卫石';
@@ -173,8 +188,8 @@ function aiChoose(){
  }
  const c=Math.round((Math.random()*4-2)); // curl -2..2
  // moderate error: aim ~±19px, power ~±3.8 (gauss in [-1,1])
- const ax=aimFor(tx,ty)-c*7+gauss()*19;
- const pw=Math.max(24,Math.min(98,p+gauss()*3.8));
+ const ax=aimFor(tx,ty)-c*7+gauss()*DIFFS[DIFF].aim;
+ const pw=Math.max(24,Math.min(98,p+gauss()*DIFFS[DIFF].power));
  return {aimX:Math.max(30,Math.min(W-30,ax)),power:pw,curl:c,label:label};
 }
 function aiStep(){
@@ -224,12 +239,32 @@ function transitionStep(){
    else{end++;newEnd();}
  }
 }
+
+let shotPlan=null,shotKey='';
+function updateShotCall(){
+ const el=document.getElementById('shotCall');if(!el)return;
+ if(gameOver){el.innerHTML='🏁 <b>Shot Call 战术</b>：比赛结束，点重开再战。';shotPlan=null;return;}
+ if(turn!==0||moving()||transition){el.innerHTML='🎯 <b>Shot Call 战术提示</b>：'+(turn===1?'AI 投壶中，观察它的落点，下一颗准备反击。':'石子滑行中，滑动扫冰修正线路！');return;}
+ const key=thrown+'-'+stones.length+'-'+end+'-'+MODE+'-'+DIFF;
+ if(key===shotKey&&shotPlan)return;shotKey=key;
+ const ranked=stones.filter(s=>!s.out).map(s=>({s:s,d:Math.hypot(s.x-tee.x,s.y-tee.y)})).filter(o=>o.d<house.r+14).sort((a,b)=>a.d-b.d);
+ const best=ranked[0];let tx=tee.x,ty=tee.y,pw,label,why;
+ if(best&&best.s.team===1&&best.d<80){tx=best.s.x;ty=best.s.y;pw=powerHit(Math.hypot(tx-210,ty-690),2.8);label='💥 Takeout 打掉';why='AI 石子离圆心最近，打掉它才能抢分';}
+ else if(best&&best.s.team===0&&thrown<PER*2-2){tx=210+(best.s.x-210)*0.5;ty=310;pw=powerFor(Math.hypot(tx-210,ty-690));label='🛡️ Guard 守卫';why='你已占圆心，在 house 前放守卫石挡 AI';}
+ else{const spots=[[210,150],[182,140],[238,140],[210,116]];let bs=spots[0],bsc=-1;
+  for(const sp of spots){let md=999;for(const s of stones)md=Math.min(md,Math.hypot(s.x-sp[0],s.y-sp[1]));const sc=md-Math.hypot(sp[0]-tee.x,sp[1]-tee.y)*0.6;if(sc>bsc){bsc=sc;bs=sp;}}
+  tx=bs[0];ty=bs[1];pw=powerFor(Math.hypot(tx-210,ty-690));label='🎯 Draw 占位';why='瞄准空位停进 house，越近圆心越好';}
+ shotPlan={aimX:Math.max(30,Math.min(W-30,aimFor(tx,ty))),power:Math.round(Math.max(24,Math.min(98,pw))),curl:tx<205?-1:(tx>215?1:0)};
+ el.innerHTML='🎯 <b>Shot Call 战术提示</b>：<b>'+label+'</b> — '+why+'。建议力量 '+shotPlan.power+'、旋度 '+shotPlan.curl+'。<button id="applyShot" type="button">采用建议</button>';
+ const b=document.getElementById('applyShot');
+ if(b)b.onclick=()=>{if(!shotPlan)return;aimX=shotPlan.aimX;powerEl.value=shotPlan.power;curlEl.value=shotPlan.curl;syncCtl();msg='已采用战术建议，确认后投壶！';};
+}
 function renderBoard(){
  let head='<tr><th class="team">队伍</th>',rows=['',''];
  for(let i=1;i<=ENDS;i++)head+='<th>'+i+'</th>';
  head+='<th>总分</th></tr>';
  for(let t=0;t<2;t++){
-   rows[t]='<tr><td class="team"><span class="dot" style="background:'+COLOR[t]+'"></span>'+TEAM[t]
+   rows[t]='<tr><td class="team"><span class="dot" style="background:'+COLOR[t]+'"></span>'+TEAM0[t]
      +(hammer===t&&end<=ENDS&&!gameOver?'<span class="hammer">🔨后手</span>':'')+'</td>';
    for(let i=0;i<ENDS;i++)rows[t]+='<td>'+(endScores[t][i]===undefined?(i===end-1&&!gameOver?'·':''):endScores[t][i])+'</td>';
    rows[t]+='<td><b>'+score[t]+'</b></td></tr>';
@@ -237,6 +272,7 @@ function renderBoard(){
  sbEl.innerHTML='<table>'+head+rows[0]+rows[1]+'</table>';
  throwBtn.disabled=!playerTurn()||moving();
  throwBtn.textContent=gameOver?'已结束':(turn===1?'🤖 AI 投壶中':'投壶！');
+ updateShotCall();
 }
 /* ---------- physics ---------- */
 function step(){
@@ -327,16 +363,17 @@ function drawStone(sx,sy,team,spin,ghost,scale){
  x.restore();x.restore();
 }
 function draw(){
+ const th=VENUES[VENUE];
  const ig=x.createLinearGradient(0,0,0,H);
- ig.addColorStop(0,'#f2fbff');ig.addColorStop(.5,'#dff2fb');ig.addColorStop(1,'#c9e7f7');
+ ig.addColorStop(0,th.ice[0]);ig.addColorStop(.5,th.ice[1]);ig.addColorStop(1,th.ice[2]);
  x.fillStyle=ig;x.fillRect(0,0,W,H);
  x.strokeStyle='rgba(124,196,232,.35)';x.lineWidth=1;
  for(let i=0;i<26;i++){const px=(i*67)%W;x.beginPath();x.moveTo(px,0);x.lineTo(px+((i*31)%40)-20,H);x.stroke();}
  x.strokeStyle='rgba(255,255,255,.7)';
  for(let i=0;i<14;i++){const px=(i*97+30)%W,py=(i*173)%H;x.beginPath();x.moveTo(px,py);x.lineTo(px+26,py+8);x.stroke();}
- x.strokeStyle='#7cc4e8';x.lineWidth=3;
+ x.strokeStyle=th.line;x.lineWidth=3;
  x.beginPath();x.moveTo(14,0);x.lineTo(14,H);x.moveTo(W-14,0);x.lineTo(W-14,H);x.stroke();
- const rings=[['#1d4ed8',110],['#ffffff',82],['#dc2626',54],['#ffffff',26]];
+ const rings=[[th.ring,110],['#ffffff',82],['#dc2626',54],['#ffffff',26]];
  for(const [c,r] of rings){
    const rg=x.createRadialGradient(house.x-r*.35,house.y-r*.4,r*.1,house.x,house.y,r);
    rg.addColorStop(0,c==='#ffffff'?'#ffffff':c);rg.addColorStop(1,c==='#ffffff'?'#dbeafe':c);
@@ -514,6 +551,11 @@ const guideEl=document.getElementById('guide');
 if(guideSeen)guideEl.style.display='none';
 document.getElementById('guideBtn').onclick=()=>{guideEl.style.display='none';
  try{localStorage.setItem('curlingGuide','1');}catch(e){}};
+
+const modeSel=document.getElementById('modeSel'),diffSel=document.getElementById('diffSel'),venueSel=document.getElementById('venueSel');
+modeSel.onchange=()=>{MODE=modeSel.value;shotKey='';resetGame();msg='模式：'+modeSel.options[modeSel.selectedIndex].text+' · 第 1 局';};
+diffSel.onchange=()=>{DIFF=diffSel.value;shotKey='';msg='AI 难度：'+DIFFS[DIFF].label;renderBoard();};
+venueSel.onchange=()=>{VENUE=venueSel.value;document.body.style.background=VENUES[VENUE].body;msg='场馆：'+venueSel.options[venueSel.selectedIndex].text;};
 syncCtl();resetGame();
 (function loop(){step();draw();requestAnimationFrame(loop);})();
 </script>
