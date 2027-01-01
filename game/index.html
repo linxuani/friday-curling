@@ -20,11 +20,15 @@ canvas{width:min(94vw,420px);height:auto;border-radius:18px;box-shadow:0 18px 50
 .controls{max-width:460px;margin:10px auto 0;display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left}
 .ctl{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:10px 12px}
 .ctl label{display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:6px}
-input[type=range]{width:100%;height:28px;accent-color:#f97316}
+input[type=range]{width:100%;height:48px;accent-color:#f97316;touch-action:pan-y}
+input[type=range]::-webkit-slider-thumb{width:36px;height:36px}
+input[type=range]::-moz-range-thumb{width:36px;height:36px}
+.ctl label{font-size:15px}
+#powerVal{font-size:20px;color:#fb923c}
 .bar{height:12px;background:#ffffff22;border-radius:99px;overflow:hidden}
 .bar>i{display:block;height:100%;width:62%;background:linear-gradient(90deg,#22c55e,#eab308,#ef4444);border-radius:99px;transition:width .08s}
 .btns{max-width:460px;margin:12px auto 0;display:flex;gap:10px}
-button{flex:1;padding:16px 10px;border:0;border-radius:16px;font-size:17px;font-weight:800;cursor:pointer;color:#fff;box-shadow:0 8px 20px #0006;transition:transform .08s,opacity .15s}
+button{flex:1;min-height:68px;padding:18px 10px;border:0;border-radius:16px;font-size:20px;font-weight:800;cursor:pointer;color:#fff;box-shadow:0 8px 20px #0006;transition:transform .08s,opacity .15s}
 button:active{transform:scale(.97)}
 button:disabled{opacity:.45;cursor:default}
 #throwBtn{background:linear-gradient(180deg,#fb923c,#ea580c)}
@@ -32,6 +36,11 @@ button:disabled{opacity:.45;cursor:default}
 #sweepBtn.on{background:linear-gradient(180deg,#fde047,#f59e0b);color:#111;animation:shake .12s infinite alternate}
 @keyframes shake{from{transform:translateX(-2px) rotate(-1deg)}to{transform:translateX(2px) rotate(1deg)}}
 #resetBtn{flex:0 0 92px;background:#334155;font-size:14px}
+#guide{position:fixed;inset:0;background:rgba(4,18,32,.72);display:flex;align-items:center;justify-content:center;z-index:9;padding:18px}
+#guide .card{background:#fff;color:#0f172a;border-radius:22px;max-width:380px;width:100%;padding:22px 20px;text-align:left;box-shadow:0 24px 60px #000a}
+#guide h2{margin:0 0 12px;text-align:center}
+#guide li{font-size:16px;line-height:1.65;margin:8px 0}
+#guideBtn{width:100%;margin-top:14px;background:linear-gradient(180deg,#fb923c,#ea580c)}
 .help{max-width:460px;margin:12px auto 0;font-size:13px;line-height:1.7;opacity:.82;text-align:left;background:rgba(255,255,255,.06);border-radius:14px;padding:10px 14px}
 </style>
 </head>
@@ -40,6 +49,11 @@ button:disabled{opacity:.45;cursor:default}
 <div class="sub">Friday Curling · 你（红队） vs AI（黄队） · 8 局定胜负</div>
 <div id="scoreboard"></div>
 <div id="msg"></div>
+<div id="guide"><div class="card"><h2>🥌 怎么玩</h2><ol>
+<li><b>左右拖冰面</b>瞄准（不会跳位，慢慢拖更准）</li>
+<li><b>向下拉</b>蓄力，向上推减力；也可拖大滑杆。虚线尽头的圈是预计停点</li>
+<li>点大按钮<b>投壶</b>；滑行时<b>手指快速滑动扫冰</b>，刷得越快滑得越远</li></ol>
+<button id="guideBtn">知道了，开始！</button></div></div>
 <canvas id="c" width="420" height="760"></canvas>
 <div class="controls">
   <div class="ctl"><label><span>💪 力量</span><span id="powerVal">62</span></label>
@@ -55,7 +69,7 @@ button:disabled{opacity:.45;cursor:default}
   <button id="resetBtn">重开</button>
 </div>
 <div class="help">
-玩法：你是<b>红队</b>，AI 是黄队，轮流投壶。在冰面上<b>左右滑动瞄准</b>（虚线是方向），调力量和旋度，点「投壶」。石子滑行时<b>手指在冰面上滑动扫冰</b>（刷子跟随手指，靠近石子刷效果最好），能滑得更远、弯得更少；也可以按住扫冰按钮。AI 会占位、也会打掉你的石子，小心！把自己的石子停在圆心最近处得分。每局每队 8 颗，共 8 局；<span class="hammer">锤子</span> 表示后手优势。键盘：↑↓ 力量，←→ 旋度，回车投壶，空格扫冰。
+玩法：你是<b>红队</b>，AI 是黄队，轮流投壶。在冰面上<b>左右拖瞄准、向下拉蓄力</b>（虚线尽头圈是预计停点），调旋度，点「投壶」。石子滑行时<b>手指快速滑动扫冰</b>（刷得越快效果越强，靠近石子刷最好），能滑得更远、弯得更少；也可以按住扫冰按钮。AI 会占位、也会打掉你的石子，小心！把自己的石子停在圆心最近处得分。每局每队 8 颗，共 8 局；<span class="hammer">锤子</span> 表示后手优势。键盘：↑↓ 力量，←→ 旋度，回车投壶，空格扫冰。
 </div>
 <script>
 "use strict";
@@ -70,13 +84,15 @@ let aimX=210,frame=0,audioCtx=null,buttonSweep=false,pointerSweep=false,sweepX=2
 // animation / AI state
 let confetti=[],popups=[],throwAnim=0,transition=null,gameOver=false;
 let aiPlan=null,aiTimer=0,aiSweeping=false;
+let aimDisp=210,throwLockUntil=0,sweepSpeed=0,lastSweepPos=null,lastSweepT=0,guideSeen=false;
+try{guideSeen=localStorage.getItem('curlingGuide')==='1';}catch(e){}
 function gauss(){return (Math.random()+Math.random()+Math.random()-1.5)/1.5;} // ~[-1,1], centered
 function sweepEffective(stone){
  if(!stone)return false;
  if(stone.team===1)return aiSweeping;
  if(buttonSweep)return true;
  if(!pointerSweep)return false;
- return Math.hypot(sweepX-stone.x,sweepY-stone.y)<140;
+ return Math.hypot(sweepX-stone.x,sweepY-stone.y)<200;
 }
 function power(){return +powerEl.value;}
 function curl(){return +curlEl.value;}
@@ -98,7 +114,7 @@ function celebrate(n){
 }
 function newEnd(){
  stones=[];thrown=0;turn=hammer^1;trail=[];particles=[];aiPlan=null;aiTimer=0;aiSweeping=false;
- aimX=210;gameOver=false;
+ aimX=210;aimDisp=210;gameOver=false;throwLockUntil=Date.now()+700;
  msg=(turn===0?'轮到你投壶':'🤖 AI 先投')+' · 第 '+end+' 局';
  renderBoard();
 }
@@ -225,6 +241,7 @@ function renderBoard(){
 /* ---------- physics ---------- */
 function step(){
  frame++;
+ aimDisp+=(aimX-aimDisp)*0.35;if(Math.abs(aimX-aimDisp)<0.1)aimDisp=aimX;
  transitionStep();
  aiStep();
  const was=moving();
@@ -237,7 +254,7 @@ function step(){
    if(sp<=0.02){s.vx=s.vy=0;continue;}
    s.age=(s.age||0)+1;
    const isCur=s===cur();
-   const sw=isCur&&sweepEffective(s);const fr=sw?0.030:0.035;
+   const sw=isCur&&sweepEffective(s);const fr=sw?(s.team===0&&sweepSpeed>1.2?0.027:0.030):0.035;
    s.vx+=s.curl*0.0016*(sw?0.4:1);
    s.spin+=s.curl*0.02+sp*0.01;
    const ns=Math.max(0,sp-fr);
@@ -286,7 +303,7 @@ function step(){
    if(thrown>=PER*2)finishEnd();
    else{
      turn^=1;aiPlan=null;aiTimer=0;
-     if(turn===0)aimX=210;
+     if(turn===0){aimX=210;aimDisp=210;throwLockUntil=Date.now()+700;}
      msg=(turn===0?'轮到你投壶':'🤖 AI 投壶')+' · 第 '+Math.min(end,ENDS)+' 局 · 第 '+(thrown+1)+'/'+(PER*2)+' 颗';
      renderBoard();
    }
@@ -347,10 +364,20 @@ function draw(){
    const ai=turn===1;
    x.strokeStyle=ai?'#ca8a04':'#f97316';x.lineWidth=2.5;
    x.setLineDash([8,7]);x.lineDashOffset=-frame*0.6;
-   x.beginPath();x.moveTo(210,690);x.lineTo(aimX,130);x.stroke();x.setLineDash([]);
+   x.beginPath();x.moveTo(210,690);x.lineTo(aimDisp,130);x.stroke();x.setLineDash([]);
    const pulse=6+Math.sin(frame*0.18)*1.6;
-   x.fillStyle=ai?'#ca8a04':'#f97316';x.beginPath();x.arc(aimX,130,pulse,0,7);x.fill();
+   x.fillStyle=ai?'#ca8a04':'#f97316';x.beginPath();x.arc(aimDisp,130,pulse,0,7);x.fill();
    x.strokeStyle='#fff';x.lineWidth=2;x.stroke();
+   if(!ai){ // predicted stop point from power (friction model) + curl drift
+     const D=(power()/10)*(power()/10)/0.07, a2=Math.atan2(aimDisp-210,560);
+     const px2=210+Math.sin(a2)*D+curl()*9, py2=690-Math.cos(a2)*D;
+     x.strokeStyle='rgba(234,88,12,.9)';x.lineWidth=3;
+     x.beginPath();x.arc(px2,py2,17+Math.sin(frame*0.15)*2,0,7);x.stroke();
+     x.fillStyle='#c2410c';x.font='bold 13px system-ui';x.textAlign='center';
+     x.fillText('预计停点 · 力量'+power(),px2,py2-26);
+     if(thrown<4){x.fillStyle='rgba(15,23,42,.75)';x.font='bold 15px system-ui';
+       x.fillText('← 左右拖瞄准 · 向下拉蓄力 →',210,560);}
+   }
    const bob=1+Math.sin(frame*0.12)*0.04;
    drawStone(210,690,turn,frame*0.01,true,bob);
    if(ai){x.fillStyle='#854d0e';x.font='bold 15px system-ui';x.fillText('🤖 AI 瞄准中…',210,640);}
@@ -436,29 +463,44 @@ function canvasPos(e){
  return{x:Math.max(0,Math.min(W,(e.clientX-r.left)*W/r.width)),
         y:Math.max(0,Math.min(H,(e.clientY-r.top)*H/r.height))};
 }
-let pointerDown=false;
+let pointerDown=false,dragStart=null;
+function trackSweep(pos){
+ const now=performance.now();
+ if(lastSweepPos){const dt=Math.max(1,now-lastSweepT);
+  const v=Math.hypot(pos.x-lastSweepPos.x,pos.y-lastSweepPos.y)/dt*16;
+  sweepSpeed=sweepSpeed*0.5+v*0.5;}
+ lastSweepPos=pos;lastSweepT=now;sweepX=pos.x;sweepY=pos.y;pointerSweep=true;
+}
 cv.addEventListener('pointerdown',e=>{
  pointerDown=true;try{cv.setPointerCapture(e.pointerId);}catch(err){}
  const pos=canvasPos(e);
- if(moving()&&cur()&&cur().team===0){pointerSweep=true;sweepX=pos.x;sweepY=pos.y;}
- else if(playerTurn())aimX=Math.max(30,Math.min(W-30,pos.x));
+ if(moving()&&cur()&&cur().team===0){sweepSpeed=0;lastSweepPos=null;trackSweep(pos);}
+ else if(playerTurn())dragStart={x:pos.x,y:pos.y,aim:aimX,power:power()};
  e.preventDefault();
 });
 cv.addEventListener('pointermove',e=>{
  const pos=canvasPos(e);
- if(moving()&&pointerDown&&cur()&&cur().team===0){pointerSweep=true;sweepX=pos.x;sweepY=pos.y;}
- else if(!moving()&&playerTurn())aimX=Math.max(30,Math.min(W-30,pos.x));
+ if(moving()&&cur()&&cur().team===0&&(pointerDown||e.pointerType==='mouse'))trackSweep(pos);
+ else if(pointerDown&&dragStart&&playerTurn()&&!moving()){
+   // relative drag: no jump on tap; horizontal=aim (1.5x), vertical pull-down=power
+   aimX=Math.max(30,Math.min(W-30,dragStart.aim+(pos.x-dragStart.x)*1.5));
+   const np=Math.round(Math.max(20,Math.min(100,dragStart.power+(pos.y-dragStart.y)*0.35)));
+   if(np!==power()){powerEl.value=np;syncCtl();}
+ }
  if(pointerDown)e.preventDefault();
 });
 ['pointerup','pointercancel','pointerleave'].forEach(ev=>cv.addEventListener(ev,()=>{
- pointerDown=false;pointerSweep=false;
+ pointerDown=false;pointerSweep=false;dragStart=null;sweepSpeed=0;lastSweepPos=null;
 }));
 const sweepBtn=document.getElementById('sweepBtn');
 function setSweep(v){buttonSweep=v;sweepBtn.classList.toggle('on',v);sweepBtn.textContent=v?'🧹 扫冰中！':'🧹 按住扫冰';}
 sweepBtn.addEventListener('pointerdown',e=>{setSweep(true);e.preventDefault();});
 ['pointerup','pointerleave','pointercancel'].forEach(ev=>sweepBtn.addEventListener(ev,()=>setSweep(false)));
-throwBtn.onclick=()=>{if(playerTurn())releaseStone();};
-document.getElementById('resetBtn').onclick=resetGame;
+throwBtn.onclick=()=>{if(playerTurn()&&Date.now()>=throwLockUntil&&!moving()){releaseStone();try{navigator.vibrate&&navigator.vibrate(30);}catch(e){}}};
+let resetArm=0;const resetBtnEl=document.getElementById('resetBtn');
+resetBtnEl.onclick=()=>{const now=Date.now();
+ if(now-resetArm<2500){resetBtnEl.textContent='重开';resetArm=0;resetGame();}
+ else{resetArm=now;resetBtnEl.textContent='再点确认';setTimeout(()=>{if(Date.now()-resetArm>=2500)resetBtnEl.textContent='重开';},2600);}};
 addEventListener('keydown',e=>{
  if(e.key==='ArrowUp'){powerEl.value=Math.min(100,power()+2);syncCtl();}
  if(e.key==='ArrowDown'){powerEl.value=Math.max(20,power()-2);syncCtl();}
@@ -468,6 +510,10 @@ addEventListener('keydown',e=>{
  if(e.key===' '){setSweep(true);e.preventDefault();}
 });
 addEventListener('keyup',e=>{if(e.key===' ')setSweep(false);});
+const guideEl=document.getElementById('guide');
+if(guideSeen)guideEl.style.display='none';
+document.getElementById('guideBtn').onclick=()=>{guideEl.style.display='none';
+ try{localStorage.setItem('curlingGuide','1');}catch(e){}};
 syncCtl();resetGame();
 (function loop(){step();draw();requestAnimationFrame(loop);})();
 </script>
