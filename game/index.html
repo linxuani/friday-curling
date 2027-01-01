@@ -47,6 +47,11 @@ button:disabled{opacity:.45;cursor:default}
 #shotCall{max-width:460px;margin:0 auto 8px;background:linear-gradient(135deg,rgba(249,115,22,.28),rgba(56,189,248,.22));border:1px solid rgba(255,255,255,.25);border-radius:14px;padding:9px 12px;font-size:14px;line-height:1.55;text-align:left}
 #shotCall button{min-height:40px;padding:8px 14px;font-size:14px;border-radius:11px;background:linear-gradient(180deg,#fb923c,#ea580c);margin-left:8px;flex:none}
 .help{max-width:460px;margin:12px auto 0;font-size:13px;line-height:1.7;opacity:.82;text-align:left;background:rgba(255,255,255,.06);border-radius:14px;padding:10px 14px}
+#counting{max-width:460px;margin:0 auto 6px;font-size:15px;font-weight:800;border-radius:12px;padding:8px 12px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22)}
+#counting.lead0{background:rgba(220,38,38,.35)}#counting.lead1{background:rgba(234,179,8,.32);color:#fef9c3}
+#commentary{max-width:460px;margin:0 auto 8px;font-size:14px;line-height:1.55;text-align:left;background:rgba(56,189,248,.16);border:1px solid rgba(255,255,255,.20);border-radius:12px;padding:8px 12px;min-height:40px}
+#shotLog{max-width:460px;margin:10px auto 0;text-align:left;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:9px 13px;font-size:13px;line-height:1.65}
+#shotLog b{font-size:14px}#shotLog .empty{opacity:.65}
 </style>
 </head>
 <body>
@@ -59,6 +64,8 @@ button:disabled{opacity:.45;cursor:default}
 </div>
 <div id="shotCall"></div>
 <div id="scoreboard"></div>
+<div id="counting"></div>
+<div id="commentary">🎙️ 解说：比赛开始，红队先观察冰面，稳稳占位最重要。</div>
 <div id="msg"></div>
 <div id="guide"><div class="card"><h2>🥌 怎么玩</h2><ol>
 <li><b>左右拖冰面</b>瞄准（不会跳位，慢慢拖更准）</li>
@@ -79,6 +86,7 @@ button:disabled{opacity:.45;cursor:default}
   <button id="sweepBtn">🧹 按住扫冰</button>
   <button id="resetBtn">重开</button>
 </div>
+<div id="shotLog"><b>📋 Shot Log 投壶记录</b><div class="empty">暂无投壶记录</div></div>
 <div class="help">
 玩法：你是<b>红队</b>，AI 是黄队，轮流投壶。在冰面上<b>左右拖瞄准、向下拉蓄力</b>（虚线尽头圈是预计停点），调旋度，点「投壶」。石子滑行时<b>手指快速滑动扫冰</b>（刷得越快效果越强，靠近石子刷最好），能滑得更远、弯得更少；也可以按住扫冰按钮。AI 会占位、也会打掉你的石子，小心！把自己的石子停在圆心最近处得分。经典模式每局每队 8 颗共 8 局，快速 4 局，挑战 6 局每队 6 颗且 AI 后手；<span class="hammer">锤子</span> 表示后手优势。键盘：↑↓ 力量，←→ 旋度，回车投壶，空格扫冰。
 </div>
@@ -99,6 +107,7 @@ let aimX=210,frame=0,audioCtx=null,buttonSweep=false,pointerSweep=false,sweepX=2
 let confetti=[],popups=[],throwAnim=0,transition=null,gameOver=false;
 let aiPlan=null,aiTimer=0,aiSweeping=false;
 let aimDisp=210,throwLockUntil=0,sweepSpeed=0,lastSweepPos=null,lastSweepT=0,guideSeen=false;
+let shotLog=[],pendingShot=null,commentary='🎙️ 解说：比赛开始，红队先观察冰面，稳稳占位最重要。',countingCache='';
 try{guideSeen=localStorage.getItem('curlingGuide')==='1';}catch(e){}
 function gauss(){return (Math.random()+Math.random()+Math.random()-1.5)/1.5;} // ~[-1,1], centered
 function sweepEffective(stone){
@@ -133,7 +142,53 @@ function newEnd(){
  renderBoard();
 }
 function applyMode(){if(MODE==='quick'){ENDS=4;PER=8;}else if(MODE==='challenge'){ENDS=6;PER=6;}else{ENDS=8;PER=8;}}
-function resetGame(){applyMode();end=1;hammer=(MODE==='challenge'?1:0);score=[0,0];endScores=[[],[]];transition=null;confetti=[];popups=[];newEnd();}
+function resetGame(){applyMode();end=1;hammer=(MODE==='challenge'?1:0);score=[0,0];endScores=[[],[]];transition=null;confetti=[];popups=[];shotLog=[];pendingShot=null;commentary='🎙️ 解说：新比赛开始，先占圆心、再谈打掉。';renderShotLog();newEnd();}
+function countingInfo(){
+ const ds=stones.filter(s=>!s.out).map(s=>({s:s,t:s.team,d:Math.hypot(s.x-tee.x,s.y-tee.y)}))
+   .filter(o=>o.d<house.r+14).sort((a,b)=>a.d-b.d);
+ if(!ds.length)return{team:-1,n:0,stones:[],text:'⚖️ COUNTING 实时算分：house 内暂无石子，本局暂 0 分'};
+ const win=ds[0].t,counting=[];
+ for(const o of ds){if(o.t===win)counting.push(o);else break;}
+ return{team:win,n:counting.length,stones:counting,
+  text:'⚖️ COUNTING 实时算分：'+TEAM0[win]+'领先 '+counting.length+' 分（最近 '+Math.round(ds[0].d)+'px）'};
+}
+function renderCounting(){
+ const info=countingInfo(),el=document.getElementById('counting');
+ if(el&&info.text!==countingCache){countingCache=info.text;el.textContent=info.text;
+  el.className=info.team===0?'lead0':(info.team===1?'lead1':'');}
+ const cEl=document.getElementById('commentary');
+ if(cEl&&cEl.textContent!==commentary)cEl.textContent=commentary;
+ return info;
+}
+function renderShotLog(){
+ const el=document.getElementById('shotLog');if(!el)return;
+ el.innerHTML='<b>📋 Shot Log 投壶记录</b>'+(shotLog.length
+  ?shotLog.slice(-6).map(s=>'<div>'+s+'</div>').join('')
+  :'<div class="empty">暂无投壶记录</div>');
+}
+function shotType(p,opts){
+ if(opts&&opts.label)return opts.label.indexOf('打掉')>=0?'💥 Takeout 打掉':(opts.label.indexOf('守卫')>=0?'🛡️ Guard 守卫':'🎯 Draw 占位');
+ return p>=78?'💥 Takeout 打掉':(p<=50?'🛡️ Guard 守卫':'🎯 Draw 占位');
+}
+function settleShot(){
+ if(!pendingShot)return;
+ const s=pendingShot.stone,info=countingInfo();
+ const d=Math.round(Math.hypot(s.x-tee.x,s.y-tee.y));
+ let result;
+ if(s.out||d>house.r+14)result=s.out?'滑出界外':'停在 house 外（距圆心 '+d+'px）';
+ else result='停进 house，距圆心 '+d+'px';
+ if(pendingShot.hit)result+='，发生撞击';
+ const lead=info.team<0?'本局暂无人得分':TEAM0[info.team]+'暂时领先 '+info.n+' 分';
+ shotLog.push('第'+pendingShot.end+'局 #'+pendingShot.no+' '+(pendingShot.team?'🟡黄队AI':'🔴红队你')+' '+pendingShot.type+' · '+result);
+ if(shotLog.length>30)shotLog=shotLog.slice(-30);
+ const who=pendingShot.team?'AI':'红队';
+ if(s.out)commentary='🎙️ 解说：'+who+'这颗力量没收住，滑出去了，'+lead+'。';
+ else if(d<=18)commentary='🎙️ 解说：漂亮！'+who+'几乎停在圆心上，'+lead+'。';
+ else if(pendingShot.hit&&info.team===pendingShot.team)commentary='🎙️ 解说：撞击见效，'+who+'抢下局面，'+lead+'。';
+ else if(d<=house.r+14)commentary='🎙️ 解说：'+who+'稳稳进 house，'+lead+'，下一颗压力来了。';
+ else commentary='🎙️ 解说：'+who+'停在 house 外，'+lead+'，需要调整力量。';
+ pendingShot=null;renderShotLog();renderCounting();
+}
 function cur(){return stones[stones.length-1];}
 function moving(){return stones.some(s=>Math.hypot(s.vx,s.vy)>0.02);}
 function playerTurn(){return turn===0&&!transition&&!gameOver&&end<=ENDS;}
@@ -143,7 +198,10 @@ function releaseStone(opts){
  if(!opts&&isAI)return false; // player button can't throw for AI
  const p=opts?opts.power:power(), c=opts?opts.curl:curl(), ax=opts?opts.aimX:aimX;
  const a=Math.atan2(ax-210,560),v=p/10;
- stones.push({x:210,y:690,vx:Math.sin(a)*v,vy:-Math.cos(a)*v,team:turn,curl:c,spin:0,age:0});
+ const stone={x:210,y:690,vx:Math.sin(a)*v,vy:-Math.cos(a)*v,team:turn,curl:c,spin:0,age:0};
+ stones.push(stone);
+ pendingShot={stone:stone,team:turn,type:shotType(p,opts),end:end,no:thrown+1,hit:false};
+ commentary='🎙️ 解说：'+(isAI?'AI':'红队')+'出手，'+pendingShot.type+'，看落点！';
  thrown++;trail=[];throwAnim=22;aiPlan=null;aiTimer=0;aiSweeping=false;
  msg=isAI?'🤖 AI 出手！':'滑行中…手指在冰面上滑动扫冰！';
  popup(210,640,'出手！',isAI?'#a16207':'#c2410c');
@@ -304,6 +362,7 @@ function step(){
      dx/=d;dy/=d;
      const p=(a.vx-b.vx)*dx+(a.vy-b.vy)*dy;
      if(p>0){
+       if(pendingShot&&p>0.5)pendingShot.hit=true;
        a.vx-=p*dx;a.vy-=p*dy;b.vx+=p*dx;b.vy+=p*dy;
        if(p>0.5){
          beep(180+p*60,.08,'square');
@@ -334,6 +393,7 @@ function step(){
  confetti=confetti.filter(c=>c.y<H+30);
  if(throwAnim>0)throwAnim--;
  if(was&&!moving()&&thrown>0&&!transition){
+   settleShot();
    stones=stones.filter(s2=>!s2.out);
    aiSweeping=false;
    if(thrown>=PER*2)finishEnd();
@@ -399,22 +459,34 @@ function draw(){
  // aim guide (player aiming, or AI aiming animation)
  if(!moving()&&thrown<PER*2&&end<=ENDS&&!transition&&!gameOver){
    const ai=turn===1;
-   x.strokeStyle=ai?'#ca8a04':'#f97316';x.lineWidth=2.5;
-   x.setLineDash([8,7]);x.lineDashOffset=-frame*0.6;
-   x.beginPath();x.moveTo(210,690);x.lineTo(aimDisp,130);x.stroke();x.setLineDash([]);
+   // Ghost Line: simulate friction + curl (no collisions) for predicted route
+   const gp=ai&&aiPlan?aiPlan.power:power(), gc=ai&&aiPlan?aiPlan.curl:curl();
+   const ga=Math.atan2(aimDisp-210,560);
+   let gx=210,gy=690,gvx=Math.sin(ga)*(gp/10),gvy=-Math.cos(ga)*(gp/10);
+   const ghost=[[gx,gy]];
+   for(let i=0;i<900;i++){
+     const sp=Math.hypot(gvx,gvy);if(sp<=0.02)break;
+     gvx+=gc*0.0016;
+     const ns=Math.max(0,sp-0.035);gvx*=ns/sp;gvy*=ns/sp;gx+=gvx;gy+=gvy;
+     if(i%5===0)ghost.push([gx,gy]);
+     if(gx<18||gx>W-18||gy<20||gy>H-10)break;
+   }
+   ghost.push([gx,gy]);
+   x.strokeStyle=ai?'rgba(202,138,4,.9)':'rgba(249,115,22,.95)';x.lineWidth=3;
+   x.setLineDash([9,7]);x.lineDashOffset=-frame*0.7;
+   x.beginPath();ghost.forEach((pt,i)=>i?x.lineTo(pt[0],pt[1]):x.moveTo(pt[0],pt[1]));x.stroke();
+   x.setLineDash([]);
    const pulse=6+Math.sin(frame*0.18)*1.6;
    x.fillStyle=ai?'#ca8a04':'#f97316';x.beginPath();x.arc(aimDisp,130,pulse,0,7);x.fill();
    x.strokeStyle='#fff';x.lineWidth=2;x.stroke();
-   if(!ai){ // predicted stop point from power (friction model) + curl drift
-     const D=(power()/10)*(power()/10)/0.07, a2=Math.atan2(aimDisp-210,560);
-     const px2=210+Math.sin(a2)*D+curl()*9, py2=690-Math.cos(a2)*D;
-     x.strokeStyle='rgba(234,88,12,.9)';x.lineWidth=3;
-     x.beginPath();x.arc(px2,py2,17+Math.sin(frame*0.15)*2,0,7);x.stroke();
-     x.fillStyle='#c2410c';x.font='bold 13px system-ui';x.textAlign='center';
-     x.fillText('预计停点 · 力量'+power(),px2,py2-26);
-     if(thrown<4){x.fillStyle='rgba(15,23,42,.75)';x.font='bold 15px system-ui';
-       x.fillText('← 左右拖瞄准 · 向下拉蓄力 →',210,560);}
-   }
+   // predicted stop point (ghost stone)
+   x.strokeStyle=ai?'rgba(202,138,4,.95)':'rgba(234,88,12,.95)';x.lineWidth=3;
+   x.beginPath();x.arc(gx,gy,17+Math.sin(frame*0.15)*2,0,7);x.stroke();
+   drawStone(gx,gy,turn,0,true,0.92);
+   x.fillStyle=ai?'#854d0e':'#c2410c';x.font='bold 13px system-ui';x.textAlign='center';
+   x.fillText('Ghost Line 预计停点 · 力量'+Math.round(gp),Math.max(90,Math.min(W-90,gx)),gy-28);
+   if(!ai&&thrown<4){x.fillStyle='rgba(15,23,42,.75)';x.font='bold 15px system-ui';
+     x.fillText('← 左右拖瞄准 · 向下拉蓄力 →',210,560);}
    const bob=1+Math.sin(frame*0.12)*0.04;
    drawStone(210,690,turn,frame*0.01,true,bob);
    if(ai){x.fillStyle='#854d0e';x.font='bold 15px system-ui';x.fillText('🤖 AI 瞄准中…',210,640);}
@@ -426,6 +498,13 @@ function draw(){
    x.beginPath();x.ellipse(210,692,18+k*70,7+k*26,0,0,7);x.stroke();
    x.strokeStyle='rgba(255,255,255,'+(0.8*(1-k))+')';x.lineWidth=2;
    for(let i=-2;i<=2;i++){x.beginPath();x.moveTo(210+i*13,700+k*8);x.lineTo(210+i*17,726+k*14);x.stroke();}
+ }
+ // highlight currently-counting stones
+ const cInfo=countingInfo();
+ for(const o of cInfo.stones){
+   x.strokeStyle=o.t===0?'rgba(220,38,38,.95)':'rgba(202,138,4,.95)';x.lineWidth=3;
+   x.setLineDash([5,4]);x.lineDashOffset=-frame*0.4;
+   x.beginPath();x.arc(o.s.x,o.s.y,20+Math.sin(frame*0.15)*1.5,0,7);x.stroke();x.setLineDash([]);
  }
  // stones (current one pops slightly right after release)
  for(const s of stones){
@@ -484,6 +563,7 @@ function draw(){
    x.restore();x.globalAlpha=1;
  }
  msgEl.textContent=msg;
+ if(frame%12===0)renderCounting();
  // keep throw button state fresh without rebuilding the board every frame
  const canThrow=playerTurn()&&!moving();
  if(throwBtn.disabled===canThrow)renderBoard();
